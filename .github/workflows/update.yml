@@ -1,0 +1,44 @@
+# Gets fresh City of Toronto data twice a day and puts the page online.
+name: Update highrise permits
+on:
+  schedule:
+    - cron: '47 12,16 * * *'   # about 8 a.m. and noon in Toronto
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: update
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get City of Toronto data
+        shell: powershell
+        run: .\update-city.ps1
+      # Saving the data keeps the schedule alive: GitHub stops schedules in repos with no activity for 60 days
+      - name: Save the data
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/city.json site/cityinfo.json
+          git diff --cached --quiet || (git commit -m "Update City data" && git pull --rebase && git push)
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - id: go
+        uses: actions/deploy-pages@v5

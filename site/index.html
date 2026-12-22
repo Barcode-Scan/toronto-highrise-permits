@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toronto highrise permits</title>
+<meta name="description" content="Highrise building permits and planning files in the City of Toronto, updated automatically from City of Toronto Open Data.">
+<meta name="theme-color" content="#0d4a5a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a1f);--ink:light-dark(#12262d,#e6f0f2);--soft:light-dark(#53686f,#9db4bb);--line:light-dark(#d5dfe2,#24393f);--glass:light-dark(#0d4a5a,#0a3642);--bar:light-dark(#7fb4c0,#2f7787);--field:light-dark(#edf4f5,#13282f);--hot:light-dark(#c8340f,#ff8262);--link:light-dark(#0b5f75,#7fd0e2)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+header,main{padding-inline:max(16px,calc((100vw - 1240px)/2))}
+header{background:var(--glass);color:#fff;padding-block:26px 20px}
+h1{margin:0;font-size:clamp(30px,5vw,44px);line-height:1.05}
+header p{margin:8px 0 0;color:#cfe5ea}.warn{color:#ffd9cc;font-weight:600}
+main{padding-block:20px 60px}
+a{color:var(--link)}
+input,select,button{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);background:var(--field);border-radius:6px;padding:8px 12px}
+button{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.tools{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(2,minmax(0,1fr));gap:10px}
+.tools label{font-size:14px;color:var(--soft)}
+.tools input,.tools select{width:100%;display:block;margin-top:2px;color:var(--ink);font-size:16px}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+#chips button[aria-pressed=true]{background:var(--glass);color:#fff;border-color:var(--glass)}
+#chips span{font-weight:400;margin-left:5px}
+#count{margin:0 0 6px;color:var(--soft)}
+#list{border-top:2px solid var(--ink)}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:150px minmax(0,1fr) 130px 110px;gap:16px;align-items:center;padding:12px 4px}
+summary::-webkit-details-marker{display:none}
+summary:hover{background:var(--field)}
+.st b{font-size:26px;line-height:1}small{color:var(--soft);font-size:14px}
+.st i{display:block;height:7px;background:var(--bar);margin-top:6px}
+.nm b{font-size:18px;line-height:1.25;display:block}
+.nm span{color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.new{color:var(--hot);font-weight:600;display:block;font-size:14px}
+.dt{text-align:right;white-space:nowrap}.dt small{display:block}
+.more{background:var(--field);padding:16px;margin-bottom:12px;border-radius:6px}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 14px}
+dt{font-size:14px;color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+.links{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:10px}.links a{padding-block:8px}
+#more{margin:18px auto 0;display:block}
+.src{margin-top:32px;color:var(--soft);font-size:14px;max-width:75ch}
+[hidden]{display:none!important}
+@media(max-width:760px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}.tools label:first-child{grid-column:1/-1}
+summary{grid-template-columns:70px minmax(0,1fr);gap:4px 12px;align-items:start}.st small{display:block}.stt{grid-column:2}.new{display:inline;margin-left:8px}.dt{grid-column:2;text-align:left}.dt small{display:inline;margin-left:6px}}
+</style></head><body>
+<header><h1>Toronto highrise permits</h1><p id="sub">Loading the list…</p></header>
+<main>
+<div class="tools">
+<label>Search<input id="q" type="search" placeholder="Address, builder or description" autocomplete="off"></label>
+<label>Height<select id="h"><option value="8">8+ storeys</option><option value="12">12+ storeys</option><option value="20">20+ storeys</option><option value="40">40+ storeys</option></select></label>
+<label>Sort by<select id="o"><option value="l">Latest activity</option><option value="t">Tallest</option></select></label>
+</div>
+<div id="chips"></div>
+<p id="count" aria-live="polite"></p>
+<div id="list"></div>
+<button id="more" type="button" hidden>Show 50 more</button>
+<p class="src">Contains information licensed under the <a href="https://open.toronto.ca/open-data-license/">Open Government Licence – Toronto</a>, from the City's development applications and active building permits. This is not a City of Toronto website. Storeys are read from the City's description, so check the City file before relying on them. Sites below 8 storeys are left out.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const url=u=>/^https?:\/\//.test(u||'')?E(u):'',nf=n=>Number(n).toLocaleString('en-CA');
+const K=['New permits (60 days)','Permit issued','Permit applied','Planning','All'],cut=new Date(Date.now()-60*864e5).toLocaleDateString('en-CA');
+let Y=[],kind=K[0],shown=50,hits=[];
+const fresh=y=>(y.issued||'')>=cut,is=(y,k)=>k==='All'||(k===K[0]?fresh(y):y.stage===k);
+const row=y=>`<details data-a="${E(y.address)}"><summary><div class="st"><b>${E(y.storeys)}</b> <small>storeys</small><i style="width:${Math.min(100,y.storeys/1.06)}%"></i></div>
+<div class="nm"><b>${E(y.address)}</b><span>${E(y.about)}</span></div><div class="stt">${E(y.stage)}${fresh(y)?'<span class="new">New permit</span>':''}</div><div class="dt">${E(y.latest)}<small>latest</small></div></summary><div class="more"></div></details>`;
+const body=y=>{const f=[['First permit issued',y.issued],['Latest permit application',y.applied],['Permit status',y.permit],['Builder on permit',y.builder],['Planning status',y.planning],['Planning file submitted',y.submitted]].filter(x=>x[1]);
+return`<dl>${f.map(x=>`<div><dt>${x[0]}</dt><dd>${E(x[1])}</dd></div>`).join('')}</dl><div>${E(y.about)}</div>
+<div class="links">${url(y.url)?`<a href="${url(y.url)}">City planning file</a>`:''}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(y.address+', Toronto')}">Google Maps</a></div>`};
+const draw=()=>{const q=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean),h=+$('h').value,base=Y.filter(y=>y.storeys>=h&&q.every(w=>y.find.includes(w)));
+$('chips').innerHTML=K.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===kind}">${k}<span>${nf(base.filter(y=>is(y,k)).length)}</span></button>`).join('');
+hits=base.filter(y=>is(y,kind)).sort($('o').value==='t'?(a,b)=>b.storeys-a.storeys:(a,b)=>(b.latest||'').localeCompare(a.latest||''));
+$('list').innerHTML=hits.slice(0,shown).map(row).join('');$('more').hidden=hits.length<=shown;
+$('count').textContent=hits.length?`Showing ${Math.min(shown,hits.length)} of ${nf(hits.length)}. Tap a site for details.`:'No sites match. Try a shorter search or another stage.'};
+for(const i of['q','h','o'])$(i).addEventListener('input',()=>{shown=50;draw()});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(b){kind=b.dataset.k;shown=50;draw()}});
+$('more').addEventListener('click',()=>{shown+=50;draw()});
+$('list').addEventListener('toggle',e=>{const d=e.target,m=d.querySelector('.more');if(d.open&&!m.innerHTML)m.innerHTML=body(Y.find(y=>y.address===d.dataset.a))},true);
+const get=f=>fetch(f,{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()});
+Promise.all([get('city.json'),get('cityinfo.json')]).then(([a,b])=>{Y=a;for(const y of Y)y.find=[y.address,y.about,y.builder].join(' ').toLowerCase();
+const t=new Date(b[0].time),days=(Date.now()-t)/864e5;
+$('sub').textContent=`${nf(Y.length)} sites with 8 or more storeys. Updated ${t.toLocaleString('en-CA',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})}`;
+if(days>3)$('sub').insertAdjacentHTML('beforeend',`<br><span class="warn">The automatic update has not run for ${Math.floor(days)} days.</span>`);draw()})
+.catch(()=>{$('sub').textContent='The list did not load. Reload the page to try again.'});
+}
+</script></body></html>
