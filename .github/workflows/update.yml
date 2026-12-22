@@ -4,10 +4,16 @@ on:
   schedule:
     - cron: '47 12,16 * * *'   # about 8 a.m. and noon in Toronto
   workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test alert
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
   contents: write
+  issues: write
   pages: write
   id-token: write
 concurrency:
@@ -20,7 +26,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Get City of Toronto data
         shell: powershell
-        run: .\update-city.ps1
+        env:
+          TEST: ${{ inputs.test || contains(github.event.head_commit.message, '[test alert]') }}
+        run: |
+          Copy-Item site\city.json $env:RUNNER_TEMP\old.json
+          .\update-city.ps1
+          .\find-changes.ps1 -Old $env:RUNNER_TEMP\old.json -New site\city.json -OutDir $env:RUNNER_TEMP -Test:($env:TEST -eq 'true')
       # Saving the data keeps the schedule alive: GitHub stops schedules in repos with no activity for 60 days
       - name: Save the data
         shell: bash
@@ -29,6 +40,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add site/city.json site/cityinfo.json
           git diff --cached --quiet || (git commit -m "Update City data" && git pull --rebase && git push)
+      # An issue assigned to the owner is what makes GitHub notify the phone
+      - name: Send the alert
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -f alert.md ]; then gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$(cat alert-title.txt)" --body-file alert.md; fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
