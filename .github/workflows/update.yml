@@ -48,9 +48,22 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           if [ -f alert.md ]; then gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$(cat alert-title.txt)" --body-file alert.md; fi
+      # The "page" branch holds the password-locked page. When it exists, only that page goes online
+      - name: Choose the page
+        shell: bash
+        run: |
+          refs=$(git ls-remote origin refs/heads/page)
+          if [ -n "$refs" ]; then
+            git fetch -q --depth=1 origin page
+            mkdir out
+            git show FETCH_HEAD:index.html > out/index.html
+            cp site/cityinfo.json out/
+          else
+            cp -r site out
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: out
   deploy:
     needs: update
     runs-on: ubuntu-latest
