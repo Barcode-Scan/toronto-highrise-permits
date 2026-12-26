@@ -56,10 +56,11 @@ jobs:
           if [ -n "$refs" ]; then
             git fetch -q --depth=1 origin page
             mkdir out
-            git show FETCH_HEAD:index.html > out/index.html
+            # index.html and the locked lists (g-*.bin), nothing else
+            for f in $(git ls-tree --name-only FETCH_HEAD | grep -E '^(index\.html|g-[a-z]+\.bin)$'); do git show "FETCH_HEAD:$f" > "out/$f"; done
             cp site/cityinfo.json out/
           else
-            cp -r site out
+            echo 'The locked page is missing, so nothing is put online'; exit 1
           fi
       - uses: actions/upload-pages-artifact@v5
         with:
